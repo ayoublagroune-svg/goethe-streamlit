@@ -176,6 +176,7 @@ def init_state():
         "answers": {},
         "writing_answers": {},
         "speaking_notes": {},
+        "speaking_transcripts": {},
         "active_modules": EXAM_ORDER.copy(),
         "module_index": 0,
         "module_started_at": None,
@@ -307,6 +308,7 @@ def reset_attempt(modules, all_questions):
     st.session_state.answers = {}
     st.session_state.writing_answers = {}
     st.session_state.speaking_notes = {}
+    st.session_state.speaking_transcripts = {}
     st.session_state.active_modules = modules
     st.session_state.attempt_question_ids = select_attempt_question_ids(all_questions, modules)
     st.session_state.writing_task_ids = select_task_ids(all_questions, "schreiben") if "schreiben" in modules else []
@@ -399,6 +401,7 @@ def build_report_payload(questions):
         ],
         "schreiben": st.session_state.writing_answers,
         "sprechen": st.session_state.speaking_notes,
+        "sprechen_transkripte": st.session_state.speaking_transcripts,
     }
 
 
@@ -666,6 +669,36 @@ Nutze klare Überschriften: Deutsch / العربية. Maximal 650 Wörter.
 """
 
 
+def speaking_feedback_prompt(task, transcript, notes):
+    return f"""
+Du bist Prüfer und Sprachcoach für Goethe-Zertifikat B2 Sprechen.
+Antworte zweisprachig: zuerst Deutsch, danach Arabisch in klassischem Arabisch.
+Bewerte nicht offiziell, sondern gib präzises Training-Feedback.
+Wenn die Transkription offensichtlich unvollständig oder durch Browser-Spracherkennung fehlerhaft ist,
+sag das ausdrücklich und bewerte vorsichtig.
+
+Aufgabe:
+{task['prompt']}
+
+Notizen des Kandidaten:
+{notes}
+
+Transkription oder Mitschrift:
+{transcript}
+
+Gib:
+1. geschätztes Niveau und kurze Begründung,
+2. Inhalt und Aufgabenbezug,
+3. Aufbau: Einleitung, Argumente, Beispiele, Schluss oder Interaktion,
+4. Wortschatz und Redemittel für Vortrag/Diskussion,
+5. Strukturen und Korrektheit,
+6. Flüssigkeit anhand der Transkription nur vorsichtig einschätzen,
+7. konkrete Korrekturen und bessere Formulierungen,
+8. drei Tipps für die nächste mündliche Produktion.
+Nutze klare Überschriften: Deutsch / العربية. Maximal 650 Wörter.
+"""
+
+
 def writing_rubric_text():
     return """
 **Bewertungsschwerpunkte (Training, nicht offiziell)**
@@ -706,6 +739,154 @@ def speaking_rubric_text():
 """
 
 
+def render_speaking_recorder(task, target_seconds):
+    element_id = f"speaking_recorder_{task['id']}"
+    target_label = f"{target_seconds // 60}:{target_seconds % 60:02d}"
+    components.html(
+        f"""
+        <div id="{element_id}" style="font-family: system-ui, -apple-system, Segoe UI, sans-serif; border:1px solid #dbe3ef; border-radius:8px; padding:14px; background:#f8fafc;">
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" data-start style="background:#0f766e;color:white;border:0;border-radius:6px;padding:9px 12px;font-weight:700;cursor:pointer;">Aufnahme starten</button>
+            <button type="button" data-stop disabled style="background:#e2e8f0;color:#0f172a;border:0;border-radius:6px;padding:9px 12px;font-weight:700;cursor:pointer;">Stoppen</button>
+            <button type="button" data-transcript style="background:#2563eb;color:white;border:0;border-radius:6px;padding:9px 12px;font-weight:700;cursor:pointer;">Live-Transkription starten</button>
+            <button type="button" data-copy style="background:#e2e8f0;color:#0f172a;border:0;border-radius:6px;padding:9px 12px;font-weight:700;cursor:pointer;">Transkript kopieren</button>
+            <strong data-timer style="font-size:18px;color:#0f172a;">00:00</strong>
+            <span style="color:#64748b;">Zielzeit: {target_label}</span>
+          </div>
+          <div data-status style="color:#475569; margin-bottom:10px;">Mikrofonaufnahme bleibt lokal im Browser. Transkription nutzt, falls verfügbar, die Spracherkennung des Browsers.</div>
+          <audio data-audio controls style="width:100%; display:none; margin:8px 0;"></audio>
+          <textarea data-output placeholder="Live-Transkription erscheint hier. Danach kopieren und unten in das Feld einfügen, wenn Sie KI-Feedback möchten." style="width:100%; min-height:130px; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; padding:10px; font-size:14px;"></textarea>
+        </div>
+        <script>
+        (() => {{
+          const root = document.getElementById("{element_id}");
+          const startBtn = root.querySelector("[data-start]");
+          const stopBtn = root.querySelector("[data-stop]");
+          const transcriptBtn = root.querySelector("[data-transcript]");
+          const copyBtn = root.querySelector("[data-copy]");
+          const timer = root.querySelector("[data-timer]");
+          const status = root.querySelector("[data-status]");
+          const audio = root.querySelector("[data-audio]");
+          const output = root.querySelector("[data-output]");
+          let stream = null;
+          let recorder = null;
+          let chunks = [];
+          let startTime = null;
+          let timerHandle = null;
+          let recognition = null;
+          let recognizing = false;
+          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+          function setStatus(text) {{
+            status.textContent = text;
+          }}
+
+          function updateTimer() {{
+            if (!startTime) return;
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const minutes = String(Math.floor(elapsed / 60)).padStart(2, "0");
+            const seconds = String(elapsed % 60).padStart(2, "0");
+            timer.textContent = `${{minutes}}:${{seconds}}`;
+          }}
+
+          function stopRecognition() {{
+            if (recognition && recognizing) {{
+              try {{ recognition.stop(); }} catch (err) {{}}
+            }}
+            recognizing = false;
+            transcriptBtn.textContent = "Live-Transkription starten";
+          }}
+
+          startBtn.addEventListener("click", async () => {{
+            try {{
+              stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
+              chunks = [];
+              recorder = new MediaRecorder(stream);
+              recorder.ondataavailable = event => {{
+                if (event.data && event.data.size > 0) chunks.push(event.data);
+              }};
+              recorder.onstop = () => {{
+                const blob = new Blob(chunks, {{ type: recorder.mimeType || "audio/webm" }});
+                audio.src = URL.createObjectURL(blob);
+                audio.style.display = "block";
+                stream.getTracks().forEach(track => track.stop());
+                clearInterval(timerHandle);
+                stopRecognition();
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+                setStatus("Aufnahme beendet. Sie können die Aufnahme abspielen und das Transkript unten kopieren.");
+              }};
+              recorder.start();
+              startTime = Date.now();
+              updateTimer();
+              timerHandle = setInterval(updateTimer, 500);
+              startBtn.disabled = true;
+              stopBtn.disabled = false;
+              setStatus("Aufnahme läuft. Sprechen Sie frei, nicht ablesen.");
+            }} catch (err) {{
+              setStatus("Mikrofon nicht verfügbar oder Berechtigung abgelehnt.");
+            }}
+          }});
+
+          stopBtn.addEventListener("click", () => {{
+            if (recorder && recorder.state !== "inactive") recorder.stop();
+          }});
+
+          transcriptBtn.addEventListener("click", () => {{
+            if (!SpeechRecognition) {{
+              setStatus("Live-Transkription wird von diesem Browser nicht unterstützt. Audioaufnahme funktioniert trotzdem.");
+              return;
+            }}
+            if (recognizing) {{
+              stopRecognition();
+              setStatus("Live-Transkription gestoppt.");
+              return;
+            }}
+            recognition = new SpeechRecognition();
+            recognition.lang = "de-DE";
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            let finalText = output.value || "";
+            recognition.onresult = event => {{
+              let interim = "";
+              for (let i = event.resultIndex; i < event.results.length; i++) {{
+                const text = event.results[i][0].transcript;
+                if (event.results[i].isFinal) {{
+                  finalText += text + " ";
+                }} else {{
+                  interim += text;
+                }}
+              }}
+              output.value = finalText + (interim ? "\\n[" + interim + "]" : "");
+            }};
+            recognition.onerror = () => setStatus("Transkription gestoppt oder vom Browser blockiert.");
+            recognition.onend = () => {{
+              recognizing = false;
+              transcriptBtn.textContent = "Live-Transkription starten";
+            }};
+            recognition.start();
+            recognizing = true;
+            transcriptBtn.textContent = "Live-Transkription stoppen";
+            setStatus("Live-Transkription läuft. Sie ist nur eine Browser-Hilfe und kann Fehler enthalten.");
+          }});
+
+          copyBtn.addEventListener("click", async () => {{
+            try {{
+              await navigator.clipboard.writeText(output.value);
+              setStatus("Transkript kopiert. Fügen Sie es unten in das Transkript-Feld ein, wenn Sie KI-Feedback möchten.");
+            }} catch (err) {{
+              output.select();
+              document.execCommand("copy");
+              setStatus("Transkript markiert/kopiert. Falls nötig, manuell kopieren.");
+            }}
+          }});
+        }})();
+        </script>
+        """,
+        height=360,
+    )
+
+
 def render_writing_module(tasks, expired):
     st.info("Goethe B2 Schreiben: Teil 1 Forumsbeitrag mit Meinung und Begründung, Teil 2 formelle Nachricht im beruflichen Kontext.")
     with st.expander("Bewertungskriterien / معايير التقييم", expanded=True):
@@ -744,6 +925,8 @@ def render_speaking_module(tasks, expired):
             st.subheader(f"Teil {task['part']}: {task['title']}")
             st.write(task["prompt"])
             st.caption(task.get("expected", ""))
+            target_seconds = 240 if task["part"] == 1 else 300
+            render_speaking_recorder(task, target_seconds)
             notes = st.text_area(
                 "Notizen zur Vorbereitung",
                 value=st.session_state.speaking_notes.get(task["id"], ""),
@@ -753,6 +936,22 @@ def render_speaking_module(tasks, expired):
             )
             if not expired:
                 st.session_state.speaking_notes[task["id"]] = notes
+            transcript = st.text_area(
+                "Transkription / Mitschrift für optionales KI-Feedback",
+                value=st.session_state.speaking_transcripts.get(task["id"], ""),
+                key=f"speaking_transcript_{task['id']}",
+                height=150,
+                disabled=expired,
+                help="Die Browser-Transkription oben kopieren und hier einfügen. Ohne KI bleibt alles lokal.",
+            )
+            if not expired:
+                st.session_state.speaking_transcripts[task["id"]] = transcript
+            ai_key = f"speaking_feedback_{task['id']}"
+            if st.button("Mündliche Produktion mit KI auswerten", key=f"ai_speaking_{task['id']}", disabled=not transcript.strip()):
+                with st.spinner("KI-Feedback läuft..."):
+                    st.session_state.ai_outputs[ai_key] = call_ai(speaking_feedback_prompt(task, transcript, notes))
+            if ai_key in st.session_state.ai_outputs:
+                st.markdown(st.session_state.ai_outputs[ai_key])
 
 
 def render_test(all_questions):

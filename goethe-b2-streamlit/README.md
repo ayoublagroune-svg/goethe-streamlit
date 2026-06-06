@@ -22,6 +22,8 @@ Les tâches sont originales et conçues pour l'entraînement. Elles ne copient p
 - Explication IA optionnelle des QCM : signification de la bonne réponse, règle de langue ou stratégie, tips en allemand et arabe classique
 - Correction IA optionnelle de Schreiben avec feedback bilingue aligné sur Inhalt, Kohärenz, Wortschatz, Strukturen et Korrektheit
 - Grilles Schreiben et Sprechen en allemand et arabe classique
+- Sprechen : enregistrement micro local dans le navigateur, chronomètre, relecture audio et transcription navigateur optionnelle si disponible
+- Feedback IA optionnel pour Sprechen à partir d'une transcription copiée/collée, sans envoi automatique de l'audio
 - Tableau de bord par module
 - Export PDF, CSV et JSON
 
@@ -47,6 +49,9 @@ Puis activez le bouton `KI aktivieren` dans la barre latérale. Les appels IA so
 
 - `KI-Erklärung: Bedeutung, Regel und Tipps` dans la correction des QCM
 - `Mit KI korrigieren` dans le module Schreiben
+- `Mündliche Produktion mit KI auswerten` dans le module Sprechen, après collage d'une transcription
+
+Le module Sprechen peut être utilisé sans IA : l'enregistrement audio reste local dans le navigateur. La transcription gratuite dépend de la Web Speech API du navigateur et peut être approximative.
 
 ## Déploiement Streamlit Cloud
 

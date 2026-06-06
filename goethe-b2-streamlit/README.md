@@ -1,6 +1,6 @@
 # Goethe-Zertifikat B2 Trainer
 
-Application Streamlit pour préparer le Goethe-Zertifikat B2.
+Application Streamlit pour préparer le Goethe-Zertifikat B2 avec des tâches originales d'entraînement.
 
 La structure suit le format B2 actuel :
 
@@ -9,17 +9,19 @@ La structure suit le format B2 actuel :
 - Schreiben : 2 tâches, 75 minutes
 - Sprechen : 2 parties, environ 15 minutes
 
-Les tâches sont originales et conçues pour l'entraînement. Elles ne copient pas les sujets officiels Goethe.
+Les tâches sont originales et conçues pour l'entraînement. Elles ne copient pas les sujets officiels Goethe et ne constituent pas une simulation officielle.
 
 ## Fonctionnalités
 
 - Examen blanc complet
 - Entraînement par module
-- Banque locale : 150 items Lesen, 150 items Hören, sujets Schreiben et Sprechen
-- Audio d'entraînement via synthèse vocale navigateur pour Hören
+- Banque locale : 200 items Lesen proches des 5 parties, 200 items Hören proches des 4 parties, sujets Schreiben et Sprechen enrichis
+- Textes Lesen plus longs, variés et naturels, avec distracteurs plus subtils
+- Scripts Hören de type interview, radio, conversation et exposé, avec synthèse vocale navigateur pour l'entraînement
 - Correction QCM avec solution immédiate, puis explication détaillée uniquement via IA optionnelle
 - Explication IA optionnelle des QCM : signification de la bonne réponse, règle de langue ou stratégie, tips en allemand et arabe classique
-- Correction IA optionnelle de Schreiben avec feedback bilingue, règles utiles, erreurs corrigées, version améliorée et conseils
+- Correction IA optionnelle de Schreiben avec feedback bilingue aligné sur Inhalt, Kohärenz, Wortschatz, Strukturen et Korrektheit
+- Grilles Schreiben et Sprechen en allemand et arabe classique
 - Tableau de bord par module
 - Export PDF, CSV et JSON
 
@@ -50,7 +52,7 @@ Puis activez le bouton `KI aktivieren` dans la barre latérale. Les appels IA so
 
 Pour publier la version B2, configurez l'application Streamlit Cloud avec :
 
-- Repository : `ayoublagroune-svg/tcf-streamlit`
+- Repository : `ayoublagroune-svg/goethe-streamlit`
 - Branch : `main`
 - Main file path : `goethe-b2-streamlit/app.py`
 - Secrets : `OPENAI_API_KEY` seulement si vous voulez utiliser le Mode IA

@@ -240,23 +240,36 @@ def select_attempt_question_ids(all_questions, modules):
         if meta["kind"] != "mcq":
             continue
         pool = questions_by_module(all_questions, module)
-        target = min(meta["expected"], len(pool))
-        candidates = random.sample(pool, len(pool))
+        by_part = defaultdict(list)
+        for item in pool:
+            by_part[item.get("part")].append(item)
+
+        parts = sorted(part for part in by_part if part is not None)
+        if not parts:
+            continue
+
+        base = meta["expected"] // len(parts)
+        remainder = meta["expected"] % len(parts)
         selected_items = []
-        seen_signatures = set()
-        for item in candidates:
-            signature = signature_for_question(item)
-            if signature in seen_signatures:
-                continue
-            selected_items.append(item)
-            seen_signatures.add(signature)
-            if len(selected_items) >= target:
-                break
-        if len(selected_items) < target:
-            selected_ids = {item["id"] for item in selected_items}
-            selected_items.extend(item for item in candidates if item["id"] not in selected_ids)
-            selected_items = selected_items[:target]
-        selected.extend(item["id"] for item in interleave_by_part_and_theme(selected_items))
+        for index, part in enumerate(parts):
+            target = base + (1 if index < remainder else 0)
+            candidates = random.sample(by_part[part], len(by_part[part]))
+            part_items = []
+            seen_signatures = set()
+            for item in candidates:
+                signature = signature_for_question(item)
+                if signature in seen_signatures:
+                    continue
+                part_items.append(item)
+                seen_signatures.add(signature)
+                if len(part_items) >= target:
+                    break
+            if len(part_items) < target:
+                selected_ids = {item["id"] for item in part_items}
+                part_items.extend(item for item in candidates if item["id"] not in selected_ids)
+            selected_items.extend(part_items[:target])
+
+        selected.extend(item["id"] for item in selected_items)
     return selected
 
 
@@ -481,7 +494,8 @@ def render_ai_controls():
 def render_home(questions):
     st.title(APP_TITLE)
     st.markdown('<span class="badge">Goethe-Zertifikat B2</span>', unsafe_allow_html=True)
-    st.write("Trainieren Sie mit B2-Aufgaben für Lesen, Hören, Schreiben und Sprechen. KI-Erklärungen liefern Bedeutung, Sprachregeln und Tipps auf Deutsch und Arabisch.")
+    st.write("Trainieren Sie mit originalen B2-Aufgaben für Lesen, Hören, Schreiben und Sprechen. Die App orientiert sich am Goethe-B2-Aufbau, ist aber kein offizielles Goethe-Angebot und kopiert keine offiziellen Themen.")
+    st.caption("KI-Erklärungen liefern Bedeutung, Sprachregeln und Tipps auf Deutsch und Arabisch, wenn der KI-Modus aktiv ist.")
 
     counts = Counter(item["module"] for item in questions)
     cols = st.columns(4)
@@ -640,17 +654,62 @@ Antwort:
 
 Gib:
 1. geschätztes Niveau und kurze Begründung,
-2. Inhalt: was die Antwort bedeutet und ob die Aufgabe erfüllt ist,
-3. wichtigste Sprachregeln, die der Kandidat braucht,
-4. typische Fehler mit Korrekturen,
-5. verbesserte B2-Version,
-6. drei konkrete Tipps für die nächste Produktion.
-Nutze klare Überschriften: Deutsch / العربية. Maximal 500 Wörter.
+2. Inhalt: Aufgabenbezug, Vollständigkeit und Wirkung,
+3. Kohärenz: Aufbau, Absätze, Konnektoren, roter Faden,
+4. Wortschatz: Register, Variation, treffende B2-Ausdrücke,
+5. Strukturen: Satzbau, Nebensätze, Nominalisierungen, Redemittel,
+6. Korrektheit: Grammatik, Kasus, Verbformen, Zeichensetzung,
+7. wichtigste Fehler mit Korrekturen,
+8. verbesserte B2-Version,
+9. drei konkrete Tipps für die nächste Produktion.
+Nutze klare Überschriften: Deutsch / العربية. Maximal 650 Wörter.
+"""
+
+
+def writing_rubric_text():
+    return """
+**Bewertungsschwerpunkte (Training, nicht offiziell)**
+
+- **Inhalt:** Sind alle Punkte der Aufgabe beantwortet? Ist die Absicht klar?
+- **Kohärenz:** Gibt es Einleitung, geordnete Argumente, passende Übergänge und Schluss?
+- **Wortschatz:** Ist der Ausdruck präzise, abwechslungsreich und dem Register angemessen?
+- **Strukturen:** Werden B2-Strukturen wie Nebensätze, Infinitivgruppen, Passiv oder Konnektoren sinnvoll genutzt?
+- **Korrektheit:** Sind Grammatik, Wortstellung, Kasus, Verbformen und Zeichensetzung zuverlässig?
+
+**معايير التدريب وليست تقييما رسميا**
+
+- **المضمون:** هل تمت الإجابة عن كل نقاط المهمة بوضوح؟
+- **الترابط:** هل يوجد تنظيم منطقي وروابط مناسبة وخاتمة؟
+- **المفردات:** هل التعبير دقيق ومتنوع ومناسب للسياق الرسمي أو شبه الرسمي؟
+- **التراكيب:** هل تُستعمل تراكيب مستوى B2 مثل الجمل التابعة والروابط والبناء للمجهول عند الحاجة؟
+- **الصحة اللغوية:** هل القواعد وترتيب الكلمات والتصريف وعلامات الترقيم سليمة؟
+"""
+
+
+def speaking_rubric_text():
+    return """
+**Bewertungsschwerpunkte (Training, nicht offiziell)**
+
+- **Inhalt und Aufgabe:** Thema treffen, Beispiele geben, Position begründen.
+- **Aufbau:** Vortrag klar gliedern; in der Diskussion auf Beiträge reagieren.
+- **Wortschatz und Redemittel:** differenziert zustimmen, widersprechen, nachfragen, zusammenfassen.
+- **Strukturen und Korrektheit:** verständliche Satzverbindungen, möglichst sichere Formen.
+- **Aussprache und Flüssigkeit:** natürliches Tempo, klare Betonung, Reparaturen ohne lange Pausen.
+
+**معايير التدريب وليست تقييما رسميا**
+
+- **المضمون:** معالجة الموضوع مع أمثلة وموقف واضح.
+- **البناء:** تنظيم العرض والتفاعل مع كلام الشريك في المناقشة.
+- **المفردات والعبارات:** الموافقة والاعتراض وطلب التوضيح والتلخيص بصيغ متنوعة.
+- **التراكيب والصحة:** ربط الجمل واستعمال قواعد سليمة قدر الإمكان.
+- **النطق والطلاقة:** سرعة طبيعية ونبر واضح وقدرة على تصحيح الكلام دون توقف طويل.
 """
 
 
 def render_writing_module(tasks, expired):
     st.info("Goethe B2 Schreiben: Teil 1 Forumsbeitrag mit Meinung und Begründung, Teil 2 formelle Nachricht im beruflichen Kontext.")
+    with st.expander("Bewertungskriterien / معايير التقييم", expanded=True):
+        st.markdown(writing_rubric_text())
     for task in tasks:
         with st.container(border=True):
             st.subheader(f"Aufgabe {task['part']}: {task['title']}")
@@ -675,11 +734,16 @@ def render_writing_module(tasks, expired):
 
 
 def render_speaking_module(tasks, expired):
-    st.info("Goethe B2 Sprechen: kurzer Vortrag mit Nachfragen und Diskussion mit Argumentenaustausch.")
+    st.info("Goethe B2 Sprechen: Vortrag mit Vorbereitung und Nachfragen, danach Diskussion mit Argumentenaustausch.")
+    with st.expander("Vorbereitung, Kriterien und Tipps / التحضير والمعايير والنصائح", expanded=True):
+        st.markdown(speaking_rubric_text())
+        st.write("Tipp: Schreiben Sie keine ganzen Sätze zum Ablesen. Notieren Sie Stichwörter, Beispiele und Redemittel für Rückfragen.")
+        st.write("نصيحة: لا تكتب نصا كاملا للقراءة. دوّن كلمات مفتاحية وأمثلة وعبارات للرد على الأسئلة.")
     for task in tasks:
         with st.container(border=True):
             st.subheader(f"Teil {task['part']}: {task['title']}")
             st.write(task["prompt"])
+            st.caption(task.get("expected", ""))
             notes = st.text_area(
                 "Notizen zur Vorbereitung",
                 value=st.session_state.speaking_notes.get(task["id"], ""),
@@ -825,13 +889,13 @@ def render_results():
 
 def render_about():
     st.title("Prüfungsformat Goethe B2")
-    st.write("Diese App orientiert sich am offiziellen Aufbau des Goethe-Zertifikats B2, verwendet aber eigene Trainingsaufgaben.")
+    st.write("Diese App orientiert sich am öffentlich bekannten Aufbau des Goethe-Zertifikats B2, verwendet aber ausschließlich eigene Trainingsaufgaben.")
     st.write("- Lesen: 5 Teile, 65 Minuten, ungefähr 30 Items")
     st.write("- Hören: 4 Teile, 40 Minuten, ungefähr 30 Items")
     st.write("- Schreiben: 2 Aufgaben, 75 Minuten")
     st.write("- Sprechen: 2 Aufgaben, circa 15 Minuten plus Vorbereitung")
     st.write("- KI-Modus: optionale Erklärungen zu Bedeutung, Sprachregel und Tipps auf Deutsch und Arabisch")
-    st.caption("Offizielle Muster und Übungsmaterialien finden Sie beim Goethe-Institut. Diese App ersetzt keine offizielle Prüfung.")
+    st.caption("Keine offizielle Goethe-Prüfung, kein offizielles Goethe-Material und keine Garantie für echte Prüfungsthemen. Offizielle Muster und Übungsmaterialien finden Sie beim Goethe-Institut.")
     if st.button("Zurück"):
         set_page("home")
         st.rerun()

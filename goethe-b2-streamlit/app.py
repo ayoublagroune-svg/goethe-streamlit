@@ -381,8 +381,6 @@ def build_report_payload(questions):
                 "user_answer": item["user_answer"],
                 "answer": item["answer"],
                 "correct": item["correct"],
-                "explanation": item["explanation"],
-                "strategy": item["strategy"],
             }
             for item in score["items"]
         ],
@@ -395,7 +393,7 @@ def csv_bytes(payload):
     output = io.StringIO()
     writer = csv.DictWriter(
         output,
-        fieldnames=["id", "module", "part", "theme", "question", "user_answer", "answer", "correct", "explanation", "strategy"],
+        fieldnames=["id", "module", "part", "theme", "question", "user_answer", "answer", "correct"],
     )
     writer.writeheader()
     writer.writerows(payload["antworten"])
@@ -432,7 +430,6 @@ def pdf_bytes(payload):
         story.append(Paragraph(f"{item['id']} - {item['module']} - {result}", styles["Heading3"]))
         story.append(Paragraph(f"Aufgabe: {item['question']}", styles["Normal"]))
         story.append(Paragraph(f"Ihre Antwort: {item['user_answer'] or 'Keine'} | Lösung: {item['answer']}", styles["Normal"]))
-        story.append(Paragraph(f"Erklärung: {item['explanation']}", styles["Normal"]))
         story.append(Spacer(1, 8))
     doc.build(story)
     return buffer.getvalue()
@@ -791,11 +788,7 @@ def render_correction(questions):
                 st.write(f"{key}. {value}")
             st.write(f"**Ihre Antwort:** {item['user_answer'] or 'Keine Antwort'}")
             st.write(f"**Lösung:** {item['answer']} - {item['choices'][item['answer']]}")
-            st.caption("Die lokale Kurzkorrektur bleibt als Fallback verfügbar. Die ausführliche Erklärung kommt aus dem KI-Modus.")
-            with st.container(border=True):
-                st.write("**Lokale Kurzkorrektur**")
-                st.write(f"**Erklärung:** {item['explanation']}")
-                st.write(f"**Strategie:** {item['strategy']}")
+            st.caption("Für eine ausführliche Erklärung nutzen Sie den KI-Modus.")
             ai_key = f"answer_explanation_{item['id']}"
             if st.button("KI-Erklärung: Bedeutung, Regel und Tipps", key=f"ai_explain_{item['id']}"):
                 with st.spinner("KI-Erklärung wird erzeugt..."):

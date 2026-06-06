@@ -17,7 +17,7 @@ Les tâches sont originales et conçues pour l'entraînement. Elles ne copient p
 - Entraînement par module
 - Banque locale : 150 items Lesen, 150 items Hören, sujets Schreiben et Sprechen
 - Audio d'entraînement via synthèse vocale navigateur pour Hören
-- Correction locale de secours pour fonctionner sans clé API
+- Correction QCM avec solution immédiate, puis explication détaillée uniquement via IA optionnelle
 - Explication IA optionnelle des QCM : signification de la bonne réponse, règle de langue ou stratégie, tips en allemand et arabe classique
 - Correction IA optionnelle de Schreiben avec feedback bilingue, règles utiles, erreurs corrigées, version améliorée et conseils
 - Tableau de bord par module
